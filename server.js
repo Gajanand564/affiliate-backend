@@ -6,7 +6,7 @@ const { v4: uuidv4 } = require("uuid");
 const fs = require("fs");
 const path = require("path");
 const multer = require("multer");
-const { read, write, append, increment, remove, upsert, recent } = require("./db");
+const { read, write, append, increment, remove, upsert, recent, findOne } = require("./db");
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -167,8 +167,10 @@ async function trackDealClick(req, deal, source = "site", destination = "amazon.
   // Crawlers and click bursts still reach Amazon, untagged, and are never counted.
   if (isBot(event.userAgent, event.referrer)) event.bot = true;
   if (flags.burst) event.burst = true;
-  await append("clicks.json", event);
-  if (!event.bot && !event.burst) await increment("deals.json", deal.id, "clicks", { lastClickedAt: event.clickedAt });
+  await Promise.all([
+    append("clicks.json", event),
+    !event.bot && !event.burst ? increment("deals.json", deal.id, "clicks", { lastClickedAt: event.clickedAt }) : null,
+  ]);
   return event;
 }
 
@@ -275,8 +277,13 @@ app.post("/api/deals/asin/:asin/track-click", async (req, res) => {
 
 app.get("/api/go/:asin", async (req, res) => {
   const asin = String(req.params.asin || "").trim().toUpperCase();
-  const deals = await read("deals.json");
-  const deal = deals.find((d) => String(d.asin || "").toUpperCase() === asin);
+  // Speed (2026-11-30: ~1.5 s per click): one deal lookup and the burst window in parallel.
+  const now = new Date();
+  const [found, lately] = await Promise.all([
+    findOne("deals.json", { asin }),
+    recent("clicks.json", "clickedAt", new Date(now - BURST_WINDOW_MS).toISOString()),
+  ]);
+  const deal = found || (await read("deals.json")).find((d) => String(d.asin || "").toUpperCase() === asin);
   // route=country (pin links): visitors in India go to Amazon.in, everyone else to Amazon.com.
   const byCountry = req.query.route === "country";
   if (!deal) {
@@ -285,8 +292,6 @@ app.get("/api/go/:asin", async (req, res) => {
     return res.redirect(302, normalizeAffiliateUrl(`https://www.amazon.com/dp/${asin}`));
   }
   const india = byCountry && visitorCountry(req) === "IN" && deal.title;
-  const now = new Date();
-  const lately = await recent("clicks.json", "clickedAt", new Date(now - BURST_WINDOW_MS).toISOString());
   const burst = isBurst([...lately, { asin: deal.asin, userAgent: req.get("user-agent") || "" }]);
   const event = await trackDealClick(req, deal, req.query.utm_source || req.query.src || "redirect", india ? "amazon.in" : "amazon.com", { burst });
   const target = india ? amazonInSearchUrl(deal.title) : normalizeAffiliateUrl(deal.affiliateUrl);

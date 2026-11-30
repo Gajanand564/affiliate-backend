@@ -23,7 +23,12 @@ let clientPromise = null;
 function getClient() {
   if (!clientPromise) {
     const { MongoClient } = require("mongodb");
-    clientPromise = new MongoClient(MONGODB_URI).connect();
+    clientPromise = new MongoClient(MONGODB_URI).connect().then((client) => {
+      // Indexes for the click redirect (idempotent; failures only cost speed).
+      const db = client.db('dealzone');
+      Promise.all([db.collection('clicks').createIndex({ clickedAt: 1 }), db.collection('deals').createIndex({ asin: 1 })]).catch(() => {});
+      return client;
+    });
   }
   return clientPromise;
 }
@@ -129,4 +134,13 @@ async function recent(file, field, sinceIso) {
   return fileRead(file).filter((record) => String(record[field] || '') >= sinceIso);
 }
 
-module.exports = { read, write, append, increment, remove, upsert, recent };
+// One record by exact field match (the click redirect needs one deal, not all of them).
+async function findOne(file, query) {
+  if (MONGODB_URI) {
+    const client = await getClient();
+    return client.db('dealzone').collection(collectionName(file)).findOne(query, { projection: { _id: 0 } });
+  }
+  return fileRead(file).find((record) => Object.entries(query).every(([k, v]) => record[k] === v)) || null;
+}
+
+module.exports = { read, write, append, increment, remove, upsert, recent, findOne };
