@@ -7,6 +7,7 @@ const BOT_UA = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexter
 const ID = /^[a-z0-9]{8,40}$/;
 const ASIN = /^[A-Z0-9]{10}$/;
 const TYPES = new Set(['page_view', 'product_view']);
+const { isBot, burstClickIds } = require('./traffic-summary');
 
 const clean = (value, max = 80) => String(value || '').trim().toLowerCase().replace(/[^a-z0-9_.\-]/g, '').slice(0, max);
 
@@ -66,7 +67,9 @@ function journeys(visits, clicks, deals = [], { days = 7, now = Date.now(), limi
     if (v.type === 'product_view' && !s.productsViewed.includes(v.asin)) s.productsViewed.push(v.asin);
     if (s.timeline.length < 50) s.timeline.push({ at: v.at, type: v.type, path: v.path, asin: v.asin });
   }
-  const recentClicks = clicks.filter((c) => inWindow(c.clickedAt));
+  // Only clicks that pass the bot/burst filters count (2026-11-30: 2,057 raw vs 106 real).
+  const bursts = burstClickIds(clicks);
+  const recentClicks = clicks.filter((c) => inWindow(c.clickedAt) && !c.bot && !c.burst && !isBot(c.userAgent, c.referrer) && !bursts.has(c.id));
   for (const c of recentClicks) {
     if (!c.sessionId || !sessions.has(c.sessionId)) continue;
     const s = sessions.get(c.sessionId);
