@@ -100,7 +100,7 @@ function clickDiagnostics(clicks, now = Date.now()) {
   const since = now - 7 * 24 * 60 * 60 * 1000;
   const bursts = burstClickIds(clicks);
   const tally = (map, key) => map.set(key, (map.get(key) || 0) + 1);
-  const days = new Map(), hours = new Map(), agents = new Map(), referrers = new Map(), countries = new Map(), asinsPerDay = new Map();
+  const days = new Map(), hours = new Map(), agents = new Map(), referrers = new Map(), countries = new Map(), asinsPerDay = new Map(), tags = new Map();
   let withVisitor = 0, total = 0;
   for (const click of clicks) {
     const time = Date.parse(click.clickedAt);
@@ -114,13 +114,14 @@ function clickDiagnostics(clicks, now = Date.now()) {
     try { ref = click.referrer ? new URL(click.referrer).hostname : ''; } catch { ref = 'invalid'; }
     tally(referrers, ref || '(none)');
     tally(countries, click.country || '(unknown)');
+    tally(tags, [click.source, click.src, click.medium, click.campaign].map((v) => String(v || '-').slice(0, 40)).join(' | '));
     if (!asinsPerDay.has(day)) asinsPerDay.set(day, new Set());
     asinsPerDay.get(day).add(click.asin);
     if (click.visitorId) withVisitor++;
   }
   const top = (map, n) => [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, n);
   return { total, withVisitorId: withVisitor, byDaySource: top(days, 40), busiestHours: top(hours, 15),
-    topUserAgents: top(agents, 12), referrers: top(referrers, 12), countries: top(countries, 12),
+    topUserAgents: top(agents, 12), referrers: top(referrers, 12), countries: top(countries, 12), sourceMediumCampaign: top(tags, 15),
     distinctAsinsPerDay: [...asinsPerDay.entries()].map(([d, set]) => [d, set.size]).sort() };
 }
 
