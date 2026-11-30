@@ -114,7 +114,7 @@ function clickDiagnostics(clicks, now = Date.now()) {
     try { ref = click.referrer ? new URL(click.referrer).hostname : ''; } catch { ref = 'invalid'; }
     tally(referrers, ref || '(none)');
     tally(countries, click.country || '(unknown)');
-    tally(tags, [click.source, click.src, click.medium, click.campaign].map((v) => String(v || '-').slice(0, 40)).join(' | '));
+    tally(tags, [click.source, click.src, click.medium, click.campaign, click.route].map((v) => String(v || '-').slice(0, 40)).join(' | '));
     if (!asinsPerDay.has(day)) asinsPerDay.set(day, new Set());
     asinsPerDay.get(day).add(click.asin);
     if (click.visitorId) withVisitor++;

@@ -153,6 +153,8 @@ async function trackDealClick(req, deal, source = "site", destination = "amazon.
     medium: req.query.utm_medium || req.query.medium || "",
     campaign: req.query.utm_campaign || req.query.campaign || "",
     content: req.query.utm_content || req.query.content || "",
+    // route=country is added only by freedealzone.biz/go (pins, site buttons); a hit without it came straight to the API.
+    route: req.query.route === "country" ? "site_go" : "api_direct",
     country: visitorCountry(req),
     destination,
     referrer: req.get("referer") || "",
