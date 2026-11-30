@@ -26,7 +26,9 @@ function getClient() {
     clientPromise = new MongoClient(MONGODB_URI).connect().then((client) => {
       // Indexes for the click redirect (idempotent; failures only cost speed).
       const db = client.db('dealzone');
-      Promise.all([db.collection('clicks').createIndex({ clickedAt: 1 }), db.collection('deals').createIndex({ asin: 1 })]).catch(() => {});
+      try {
+        Promise.all([db.collection('clicks').createIndex({ clickedAt: 1 }), db.collection('deals').createIndex({ asin: 1 })]).catch(() => {});
+      } catch { /* driver without createIndex (tests) */ }
       return client;
     });
   }
