@@ -166,6 +166,13 @@ async function trackDealClick(req, deal, source = "site", destination = "amazon.
   };
   // Crawlers and click bursts still reach Amazon, untagged, and are never counted.
   if (isBot(event.userAgent, event.referrer)) event.bot = true;
+  // Site-built links carry js=1 (or a visitor ID) when made in a real browser. A crawler
+  // opening every guide button from the prerendered HTML has neither (2026-12-04: ~90 a day,
+  // one per product, SG/HK). Such clicks still reach Amazon, untagged, and are not counted.
+  if (req.query.src === "site" && req.query.js !== "1" && !event.visitorId) {
+    event.bot = true;
+    event.botReason = "no_browser_marker";
+  }
   if (flags.burst) event.burst = true;
   await Promise.all([
     append("clicks.json", event),

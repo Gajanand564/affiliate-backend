@@ -162,7 +162,7 @@ test("pin links send India to an Amazon.in search and everyone else to the Amazo
   assert.equal(inUrl.searchParams.get("k"), "Rattan Table Lamp 18 Boho");
   assert.equal(india.headers.get("cache-control"), "no-store");
 
-  for (const [query, country] of [["src=pinterest&route=country", "US"], ["src=pinterest&route=country", "DE"], ["src=pinterest&route=country", ""], ["src=site", "IN"]]) {
+  for (const [query, country] of [["src=pinterest&route=country", "US"], ["src=pinterest&route=country", "DE"], ["src=pinterest&route=country", ""], ["src=site&js=1", "IN"]]) {
     const response = await go("B000000001", query, country);
     assert.equal(response.headers.get("location"), "https://www.amazon.com/dp/B000000001?tag=budgethome0f3-20", `${query} ${country}`);
   }
@@ -195,7 +195,7 @@ test("crawlers and click bursts reach Amazon without the affiliate tag and are n
   await new Promise((resolve) => child.stdout.on("data", (d) => /port|running|listening/i.test(String(d)) && resolve()));
   const base = `http://127.0.0.1:${port}/api`;
   const browser = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36";
-  const go = (asin, ua = browser) => fetch(`${base}/go/${asin}?src=site`, { redirect: "manual", headers: { "user-agent": ua } });
+  const go = (asin, ua = browser, query = "src=site&js=1") => fetch(`${base}/go/${asin}?${query}`, { redirect: "manual", headers: { "user-agent": ua } });
   const tagOf = (response) => new URL(response.headers.get("location")).searchParams.get("tag");
 
   assert.equal(tagOf(await go("B000000000", "Googlebot/2.1")), null);
@@ -205,7 +205,10 @@ test("crawlers and click bursts reach Amazon without the affiliate tag and are n
   assert.deepEqual(tags.slice(14), [null, null]);
   const stored = JSON.parse(fs.readFileSync(path.join(dir, "clicks.json"), "utf8"));
   assert.equal(stored.filter((c) => c.burst).length, 2);
+  // A guide button read from the prerendered HTML (no js=1, no visitor ID) is a crawler.
+  assert.equal(tagOf(await go("B000000001", browser, "src=site")), null);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "clicks.json"), "utf8")).at(-1).botReason, "no_browser_marker");
   const summary = await (await fetch(`${base}/growth-summary`, { headers: { "x-automation-key": "offline-social-key" } })).json();
   assert.equal(summary.channels.length, 0);
-  assert.equal(summary.botClicksExcluded, 17);
+  assert.equal(summary.botClicksExcluded, 18);
 });
